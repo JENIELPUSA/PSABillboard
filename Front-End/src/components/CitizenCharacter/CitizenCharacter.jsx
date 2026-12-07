@@ -1,5 +1,5 @@
 // CitizensCharter.jsx - Floating Avatar sa Right Side na may Timer Loop (Original Style)
-import React, { useState, useEffect, useContext } from 'react';
+import React, { useState, useEffect, useContext, useMemo, useRef } from 'react';
 import {
     MonitorOff,
     Building2,
@@ -30,6 +30,7 @@ import { AuthContext } from '../../contexts/AuthContext';
 import ISOFooter from '../ISOFooter/Isofooter';
 import { QmsCornerContext } from '../../contexts/QmsContext';
 import PDFViewCard from './PDFViewCard';
+import ChristmasTheme from './ChristmasTheme'
 
 
 // Assets
@@ -37,6 +38,148 @@ import asset1 from "../../assets/assets1.jpeg";
 import asset2 from "../../assets/assets2.jpeg";
 import asset3 from "../../assets/assets3.jpeg";
 import asset4 from "../../assets/assets4.jpeg";
+
+// =====================  DECEMBER / CHRISTMAS THEME  =====================
+/**
+ * December / Christmas theme overlay.
+ * - Only renders during December (set FORCE_ON = true to preview any month).
+ * - Snowfall + blinking garland lights + "Jingle Bells" played with the Web Audio API
+ *   (no audio file needed). Browsers block autoplay, so sound starts on the first click/tap/key.
+ */
+const FORCE_ON = false;
+// getMonth() is 0-based, so 11 = December
+const isDecemberNow = () => FORCE_ON || new Date().getMonth() === 11;
+
+// Jingle Bells (public domain): [note frequency Hz, beats]
+const E = 659.25, G = 783.99, C = 523.25, D = 587.33, F = 698.46, A = 880, B = 987.77;
+const MELODY = [
+    [E, 1], [E, 1], [E, 2], [E, 1], [E, 1], [E, 2],
+    [E, 1], [G, 1], [C, 1.5], [D, 0.5], [E, 4],
+    [F, 1], [F, 1], [F, 1.5], [F, 0.5], [F, 1], [E, 1], [E, 1], [E, 0.5], [E, 0.5],
+    [E, 1], [D, 1], [D, 1], [E, 1], [D, 2], [G, 2],
+];
+const BEAT = 0.3; // seconds per beat
+const LOOP_GAP_MS = 5000;
+
+const useJingle = () => {
+    const ctxRef = useRef(null);
+    const timerRef = useRef(null);
+
+    const playOnce = () => {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return 0;
+        if (!ctxRef.current) ctxRef.current = new AC();
+        const ctx = ctxRef.current;
+        if (ctx.state === "suspended") ctx.resume();
+
+        const master = ctx.createGain();
+        master.gain.value = 0.18;
+        master.connect(ctx.destination);
+
+        let t = ctx.currentTime + 0.05;
+        MELODY.forEach(([freq, beats]) => {
+            const dur = beats * BEAT;
+            // bell-like: fundamental + bright partials with fast decay
+            [[1, 1], [2.76, 0.35], [5.4, 0.12]].forEach(([mult, vol]) => {
+                const osc = ctx.createOscillator();
+                const g = ctx.createGain();
+                osc.type = "sine";
+                osc.frequency.value = freq * mult;
+                g.gain.setValueAtTime(0, t);
+                g.gain.linearRampToValueAtTime(vol, t + 0.01);
+                g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(dur, 0.4) + 0.3);
+                osc.connect(g).connect(master);
+                osc.start(t);
+                osc.stop(t + Math.max(dur, 0.4) + 0.35);
+            });
+            t += dur;
+        });
+        return (t - ctx.currentTime) * 1000;
+    };
+
+    const start = () => {
+        stop();
+        const loop = () => {
+            const len = playOnce();
+            timerRef.current = setTimeout(loop, len + LOOP_GAP_MS);
+        };
+        loop();
+    };
+
+    const stop = () => {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+        if (ctxRef.current && ctxRef.current.state === "running") {
+            // suspend silences anything still ringing
+            ctxRef.current.suspend();
+        }
+    };
+
+    useEffect(() => () => {
+        stop();
+        if (ctxRef.current) ctxRef.current.close();
+    }, []); // eslint-disable-line
+
+    return { start, stop };
+};
+
+const Snowflakes = () => {
+    const flakes = useMemo(
+        () =>
+            Array.from({ length: 45 }, (_, i) => ({
+                id: i,
+                left: Math.random() * 100,
+                size: 8 + Math.random() * 14,
+                duration: 8 + Math.random() * 12,
+                delay: -Math.random() * 20,
+                drift: -40 + Math.random() * 80,
+                opacity: 0.5 + Math.random() * 0.5,
+            })),
+        []
+    );
+    return (
+        <div className="xmas-snow" aria-hidden="true">
+            {flakes.map((f) => (
+                <span
+                    key={f.id}
+                    style={{
+                        left: `${f.left}%`,
+                        fontSize: f.size,
+                        opacity: f.opacity,
+                        animationDuration: `${f.duration}s`,
+                        animationDelay: `${f.delay}s`,
+                        "--drift": `${f.drift}px`,
+                    }}
+                >
+                    ❄
+                </span>
+            ))}
+        </div>
+    );
+};
+
+const Garland = () => {
+    const colors = ["#CE1126", "#16a34a", "#FCD116", "#0038A8"];
+    const bulbs = Array.from({ length: 60 });
+    return (
+        <div className="xmas-garland" aria-hidden="true">
+            <div className="xmas-wire" />
+            <div className="xmas-bulbs">
+                {bulbs.map((_, i) => (
+                    <span
+                        key={i}
+                        style={{
+                            background: colors[i % colors.length],
+                            color: colors[i % colors.length],
+                            animationDelay: `${(i % 4) * 0.35}s`,
+                        }}
+                    />
+                ))}
+            </div>
+        </div>
+    );
+};
+
 
 // ============================================================
 // FLOATING AVATAR SA RIGHT SIDE - ORIGINAL STYLE WITH TIMER LOOP
@@ -64,6 +207,7 @@ const FloatingAvatar = ({
     const [voiceEnabled, setVoiceEnabled] = useState(false);
     const [currentTextIndex, setCurrentTextIndex] = useState(0);
     const [countdown, setCountdown] = useState(8);
+    const isDecember = isDecemberNow();
 
     const playPopSound = (freq = 520, duration = 0.15) => {
         if (!soundEnabled) return;
@@ -204,6 +348,20 @@ const FloatingAvatar = ({
                         {/* 3D Circular Avatar Head */}
                         <div className={`w-32 h-32 ${characterColor} rounded-full border-4 border-slate-900 shadow-[4px_4px_0px_0px_rgba(15,23,42,1)] relative flex flex-col items-center justify-center overflow-visible`}>
 
+                            {/* Santa Hat (December) */}
+                            {isDecember && (
+                                <svg
+                                    viewBox="0 0 120 84"
+                                    className="absolute left-1/2 -translate-x-1/2 -rotate-6 z-20 pointer-events-none drop-shadow-md"
+                                    style={{ top: -50, width: 118, height: 83 }}
+                                    aria-hidden="true"
+                                >
+                                    <path d="M14 66 C 20 22, 58 4, 96 26 C 84 34, 82 54, 88 66 Z" fill="#CE1126" stroke="#0f172a" strokeWidth="4" strokeLinejoin="round" />
+                                    <rect x="6" y="58" width="108" height="20" rx="10" fill="#ffffff" stroke="#0f172a" strokeWidth="4" />
+                                    <circle cx="98" cy="24" r="10" fill="#ffffff" stroke="#0f172a" strokeWidth="4" />
+                                </svg>
+                            )}
+
                             {/* Eyes */}
                             <div className="flex gap-2.5 mb-1 z-10">
                                 <div className="w-7 h-9 bg-white rounded-full border-3 border-slate-900 relative flex items-center justify-center overflow-hidden">
@@ -329,6 +487,7 @@ const CitizensCharter = () => {
     const [currentIndex, setCurrentIndex] = useState(0);
     const [selectedDocument, setSelectedDocument] = useState(null);
     const [viewMode, setViewMode] = useState('list');
+    const isDecember = isDecemberNow();
 
     // Get QMS Context
     const {
@@ -1049,6 +1208,7 @@ const CitizensCharter = () => {
 
     return (
         <div className="relative min-h-screen bg-[#f8fafc] font-sans pb-20 overflow-x-hidden">
+            {isDecember && <ChristmasTheme />}
             {/* --- FLOATING AVATAR - Right Side with Timer Loop (Original Style) --- */}
             <FloatingAvatar
                 userName="Citizen's Charter Guide"
@@ -1142,8 +1302,11 @@ const CitizensCharter = () => {
             )}
 
             <main className="w-full p-6 md:p-10 flex flex-col gap-8 max-w-[1600px] mx-auto">
-                <section className="w-full bg-gradient-to-br from-[#0038A8] to-[#002b80] rounded-[2.5rem] py-16 px-8 text-center text-white shadow-xl relative overflow-hidden">
+                <section className="w-full bg-gradient-to-br from-[#0038A8] via-[#002b80] to-[#7f0d1c] rounded-[2.5rem] py-16 px-8 text-center text-white shadow-xl relative overflow-hidden">
                     <div className="relative z-10">
+                        {isDecember && (
+                            <div className="inline-block mb-4 bg-white/10 border border-white/20 px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest">🎄 Merry Christmas</div>
+                        )}
                         <h1 className="text-[clamp(4rem,8vw,7rem)] font-black leading-none mb-4 tracking-tighter uppercase">
                             CITIZEN'S<span className="text-[#FCD116]"> CHARTER</span>
                         </h1>
